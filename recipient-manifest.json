@@ -1,0 +1,16 @@
+{
+  "id": "/se2-2/recipient.html",
+  "name": "SE2-2 Recipient (TEST BUILD)",
+  "short_name": "SE2-2 Recip",
+  "description": "Recipient app for SE2-2: enter an SE2A number and get a Finalise or Re-open code. PIN protected, offline.",
+  "start_url": "./recipient.html",
+  "scope": "./recipient.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ece8f2",
+  "theme_color": "#4a1f66",
+  "icons": [
+    { "src": "icon-192-rcpt.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512-rcpt.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

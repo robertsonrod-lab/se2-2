@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4a1f66">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SE2-2 Recipient">
+  <title>SE2-2 Recipient</title>
+  <link rel="manifest" href="recipient-manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon-rcpt.png">
+  <style>
+    :root { --ink:#1b1b24; --purple:#4a1f66; --blue:#1555aa; --bg:#ece8f2; --warn:#8a1c1c; --ok:#14602f; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; padding:0; }
+    body { font-family: "Segoe UI", Calibri, Arial, Helvetica, sans-serif; background: var(--bg); color: var(--ink);
+      padding: env(safe-area-inset-top) 0 40px; }
+    header { background: var(--purple); color:#fff; padding: 14px 18px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    header h1 { font-size: 20px; margin:0; }
+    .badge { background: var(--blue); color:#fff; font-size: 11px; font-weight:700; letter-spacing:.06em; padding:3px 8px; border-radius: 99px; }
+    main { max-width: 640px; margin: 0 auto; padding: 18px; }
+    .card { background:#fff; border:1px solid #cfc6dc; border-radius:10px; padding:16px; margin-bottom:16px; }
+    label { display:block; font-weight:600; font-size:14px; margin: 12px 0 4px; }
+    input[type=text], input[type=password], input[type=number], input[type=tel] {
+      width:100%; font-size: 22px; padding: 12px; border:2px solid #9b8cb3; border-radius:8px; min-height:52px; background:#fff; }
+    input.upper { text-transform: uppercase; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .row > * { flex:1 1 200px; }
+    button { font-size: 20px; font-weight:700; padding: 14px 18px; border-radius: 10px; border:0; min-height: 56px; cursor:pointer; color:#fff; }
+    button.fin { background: var(--blue); }
+    button.reo { background: #b25b00; }
+    button.plain { background: var(--purple); font-size:16px; min-height:48px; }
+    button.ghost { background:#fff; color: var(--purple); border:2px solid var(--purple); font-size:15px; min-height:44px; }
+    .hint { font-size: 13px; color:#4f4a5c; margin-top:6px; }
+    .err { color: var(--warn); font-weight:600; margin-top:10px; min-height: 1.2em; }
+    #code-card { text-align:center; border:3px solid var(--blue); }
+    #code-card.reopen { border-color:#b25b00; }
+    #code-action { font-size: 15px; font-weight:700; letter-spacing:.08em; color: var(--blue); }
+    #code-card.reopen #code-action { color:#b25b00; }
+    #code-big { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 72px; font-weight:800; letter-spacing:.14em; margin: 8px 0 4px; padding-left:.14em; }
+    #code-meta { font-size: 14px; color:#4f4a5c; }
+    .log { font-size: 13px; width:100%; border-collapse: collapse; }
+    .log td, .log th { text-align:left; padding:4px 6px; border-bottom:1px solid #e5e0ee; }
+    .log td.c { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight:700; letter-spacing:.08em; }
+    [hidden] { display:none !important; }
+    #gate { max-width: 420px; margin: 40px auto; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>SE2-2 Recipient</h1><span class="badge">TEST BUILD</span>
+  <span style="flex:1"></span>
+  <button type="button" class="ghost" id="btn-lock-app" hidden style="min-height:36px;font-size:14px">Lock app</button>
+</header>
+<main>
+  <section id="gate" class="card">
+    <h2 style="margin-top:0">Enter PIN</h2>
+    <label for="pin">Recipient PIN</label>
+    <input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Recipient PIN">
+    <div style="margin-top:14px"><button type="button" class="plain" id="btn-unlock" style="width:100%">Unlock</button></div>
+    <div class="err" id="gate-err" role="alert"></div>
+    <p class="hint">First time on this device the PIN is <strong>1234</strong>. Change it after you unlock.</p>
+  </section>
+
+  <section id="app" hidden>
+    <div class="card">
+      <label for="sheet-no">SE2A number</label>
+      <input type="text" id="sheet-no" class="upper" autocapitalize="characters" autocomplete="off" placeholder="VHA 2026-0001" aria-label="SE2A sheet number">
+      <label for="lock-count">Lock count shown on the form</label>
+      <input type="number" id="lock-count" inputmode="numeric" min="0" step="1" value="0" aria-label="Lock count">
+      <div class="hint">The form shows “Lock count: N” next to its code box. Finalise needs an even N (0, 2, 4…), Re-open an odd N (1, 3, 5…). Each code works once.</div>
+      <div class="row" style="margin-top:16px">
+        <button type="button" class="fin" id="btn-finalise">Finalise</button>
+        <button type="button" class="reo" id="btn-reopen">Re-open</button>
+      </div>
+      <div class="err" id="app-err" role="alert"></div>
+    </div>
+
+    <div class="card" id="code-card" hidden aria-live="polite">
+      <div id="code-action"></div>
+      <div id="code-big" data-testid="code"></div>
+      <div id="code-meta"></div>
+      <div style="margin-top:12px"><button type="button" class="ghost" id="btn-copy">Copy code</button></div>
+      <div class="hint">Give this code to the pilot. Enter it in the form’s “Recipient code” box.</div>
+    </div>
+
+    <div class="card">
+      <strong>Recent codes on this device</strong>
+      <table class="log" id="log"><tbody></tbody></table>
+      <div style="margin-top:10px"><button type="button" class="ghost" id="btn-clear-log">Clear list</button></div>
+    </div>
+
+    <div class="card">
+      <strong>Change PIN</strong>
+      <label for="pin-old">Current PIN</label>
+      <input type="password" id="pin-old" inputmode="numeric" autocomplete="off" maxlength="12">
+      <label for="pin-new">New PIN (4 to 12 digits)</label>
+      <input type="password" id="pin-new" inputmode="numeric" autocomplete="off" maxlength="12">
+      <div style="margin-top:12px"><button type="button" class="plain" id="btn-pin">Change PIN</button></div>
+      <div class="err" id="pin-msg" role="status"></div>
+      <p class="hint">The PIN is stored only on this device. Beta note: the code secret is inside this page’s public JavaScript, so this is a speed bump, not real security.</p>
+    </div>
+  </section>
+</main>
+<script src="lockcode.js"></script>
+<script>
+(function () {
+  "use strict";
+  var K = { pin: "se22r.pinHash", salt: "se22r.pinSalt", log: "se22r.log", counters: "se22r.counters" };
+  var $ = function (id) { return document.getElementById(id); };
+  var failed = 0, lockedUntil = 0;
+
+  function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function hex(u8) { return Array.prototype.map.call(u8, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function hashPin(pin, salt) { return window.SE22Lock._hmacRaw("se22r-pin|" + salt, String(pin)).then(hex); }
+  function newSalt() { var a = new Uint8Array(8); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach(function (_, i) { a[i] = Math.floor(Math.random() * 256); }); return hex(a); }
+
+  /* Default PIN 1234 until the user changes it. */
+  function currentHash() {
+    var h = ls(K.pin), s = ls(K.salt);
+    if (h && s) return Promise.resolve({ hash: h, salt: s });
+    return hashPin("1234", "default").then(function (x) { return { hash: x, salt: "default" }; });
+  }
+
+  function show(unlocked) {
+    $("gate").hidden = unlocked; $("app").hidden = !unlocked; $("btn-lock-app").hidden = !unlocked;
+    if (unlocked) { $("sheet-no").focus(); renderLog(); } else { $("pin").value = ""; $("pin").focus(); }
+  }
+
+  $("btn-unlock").addEventListener("click", function () {
+    var now = Date.now();
+    if (now < lockedUntil) { $("gate-err").textContent = "Too many wrong PINs. Wait " + Math.ceil((lockedUntil - now) / 1000) + " s."; return; }
+    var pin = $("pin").value;
+    currentHash().then(function (cur) {
+      return hashPin(pin, cur.salt).then(function (h) {
+        if (h === cur.hash) { failed = 0; $("gate-err").textContent = ""; show(true); }
+        else {
+          failed++;
+          if (failed >= 5) { lockedUntil = Date.now() + 30000; failed = 0; $("gate-err").textContent = "Wrong PIN. Locked for 30 seconds."; }
+          else $("gate-err").textContent = "Wrong PIN.";
+          $("pin").value = "";
+        }
+      });
+    });
+  });
+  $("pin").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btn-unlock").click(); });
+  $("btn-lock-app").addEventListener("click", function () { $("code-card").hidden = true; show(false); });
+
+  function counters() { try { return JSON.parse(ls(K.counters) || "{}") || {}; } catch (e) { return {}; } }
+  function readLog() { try { return JSON.parse(ls(K.log) || "[]") || []; } catch (e) { return []; } }
+  function renderLog() {
+    var rows = readLog().slice(0, 12);
+    $("log").querySelector("tbody").innerHTML = rows.length ? rows.map(function (r) {
+      return "<tr><td>" + r.at.replace("T", " ") + "</td><td>" + r.sheet + "</td><td>" + (r.action === "FINALISE" ? "Finalise" : "Re-open") + " (N=" + r.count + ")</td><td class=\"c\">" + r.code + "</td></tr>";
+    }).join("") : "<tr><td>None yet.</td></tr>";
+  }
+  $("btn-clear-log").addEventListener("click", function () { lsSet(K.log, "[]"); renderLog(); });
+
+  /* When the sheet number is typed, suggest the next lock count this device has issued for it. */
+  $("sheet-no").addEventListener("change", function () {
+    var n = window.SE22Lock.canonSheetNo(this.value);
+    if (n) this.value = n;
+    var c = counters()[n];
+    if (c != null) $("lock-count").value = c;
+  });
+
+  function issue(action) {
+    var err = $("app-err"); err.textContent = ""; $("code-card").hidden = true;
+    var sheet = window.SE22Lock.canonSheetNo($("sheet-no").value);
+    var count = parseInt($("lock-count").value, 10);
+    if (!window.SE22Lock.isStandardSheetNo(sheet)) { err.textContent = "Enter the SE2A number like VHA 2026-0001."; return; }
+    if (!(count >= 0)) { err.textContent = "Lock count must be 0 or more."; return; }
+    var need = window.SE22Lock.actionForCount(count);
+    if (need !== action) {
+      err.textContent = action === "FINALISE"
+        ? "Finalise needs an even lock count (0, 2, 4…). This sheet is at " + count + ", so it is already accepted. Use Re-open, or check the count on the form."
+        : "Re-open needs an odd lock count (1, 3, 5…). This sheet is at " + count + ", so it is not accepted yet. Use Finalise, or check the count on the form.";
+      return;
+    }
+    $("sheet-no").value = sheet;
+    window.SE22Lock.lockCode(sheet, action, count).then(function (code) {
+      $("code-big").textContent = code;
+      $("code-action").textContent = action === "FINALISE" ? "FINALISE CODE" : "RE-OPEN CODE";
+      $("code-card").className = "card" + (action === "REOPEN" ? " reopen" : "");
+      $("code-meta").textContent = sheet + " · lock count " + count + " · single use";
+      $("code-card").hidden = false;
+      var at = new Date().toISOString().slice(0, 16) + "Z";
+      var log = readLog(); log.unshift({ at: at, sheet: sheet, action: action, count: count, code: code }); lsSet(K.log, JSON.stringify(log.slice(0, 50)));
+      var c = counters(); c[sheet] = count + 1; lsSet(K.counters, JSON.stringify(c));
+      renderLog();
+      $("code-card").scrollIntoView({ block: "nearest" });
+    });
+  }
+  $("btn-finalise").addEventListener("click", function () { issue("FINALISE"); });
+  $("btn-reopen").addEventListener("click", function () { issue("REOPEN"); });
+  $("btn-copy").addEventListener("click", function () {
+    var t = $("code-big").textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { $("btn-copy").textContent = "Copied"; setTimeout(function () { $("btn-copy").textContent = "Copy code"; }, 1500); }).catch(function () {});
+  });
+
+  $("btn-pin").addEventListener("click", function () {
+    var msg = $("pin-msg"); msg.style.color = "";
+    var oldp = $("pin-old").value, np = $("pin-new").value;
+    if (!/^\d{4,12}$/.test(np)) { msg.textContent = "New PIN must be 4 to 12 digits."; return; }
+    currentHash().then(function (cur) {
+      return hashPin(oldp, cur.salt).then(function (h) {
+        if (h !== cur.hash) { msg.textContent = "Current PIN is wrong."; return; }
+        var salt = newSalt();
+        return hashPin(np, salt).then(function (nh) {
+          lsSet(K.pin, nh); lsSet(K.salt, salt);
+          $("pin-old").value = ""; $("pin-new").value = "";
+          msg.style.color = "#14602f"; msg.textContent = "PIN changed on this device.";
+        });
+      });
+    });
+  });
+
+  if (location.protocol !== "file:" && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function () {});
+    navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage({ type: "ensure-cache" }); }).catch(function () {});
+  }
+  show(false);
+})();
+</script>
+</body>
+</html>
