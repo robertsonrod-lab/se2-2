@@ -27,6 +27,8 @@
     input.upper { text-transform: uppercase; }
     .row { display:flex; gap:12px; flex-wrap:wrap; }
     .row > * { flex:1 1 200px; }
+    button.mail { background:#14602f; }
+    .mail-status { color:#14602f; font-weight:600; margin-top:8px; min-height:1.2em; }
     button { font-size: 20px; font-weight:700; padding: 14px 18px; border-radius: 10px; border:0; min-height: 56px; cursor:pointer; color:#fff; }
     button.fin { background: var(--blue); }
     button.reo { background: #b25b00; }
@@ -74,6 +76,10 @@
         <button type="button" class="fin" id="btn-finalise">Finalise</button>
         <button type="button" class="reo" id="btn-reopen">Re-open</button>
       </div>
+      <div class="row" style="margin-top:12px">
+        <button type="button" class="mail" id="btn-email-code" disabled>Email finalization code</button>
+      </div>
+      <div class="mail-status" id="mail-status" role="status"></div>
       <div class="err" id="app-err" role="alert"></div>
     </div>
 
@@ -89,6 +95,15 @@
       <strong>Recent codes on this device</strong>
       <table class="log" id="log"><tbody></tbody></table>
       <div style="margin-top:10px"><button type="button" class="ghost" id="btn-clear-log">Clear list</button></div>
+    </div>
+
+    <div class="card">
+      <strong>Base manager email</strong>
+      <label for="mgr-email">Codes emailed with “Email finalization code” go to</label>
+      <input type="text" id="mgr-email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Base manager email">
+      <div style="margin-top:12px"><button type="button" class="plain" id="btn-mgr">Save email</button></div>
+      <div class="err" id="mgr-msg" role="status"></div>
+      <p class="hint">Default: <span id="mgr-default"></span>. Saved only on this device. Clear the box and save to go back to the default.</p>
     </div>
 
     <div class="card">
@@ -195,6 +210,77 @@
   }
   $("btn-finalise").addEventListener("click", function () { issue("FINALISE"); });
   $("btn-reopen").addEventListener("click", function () { issue("REOPEN"); });
+  /* ---------- Email finalization code ---------- */
+  /* Stand-in base manager until Rod names the real one. Visible in the public repo (accepted). */
+  var DEFAULT_MANAGER_EMAIL = "robertson.rod@gmail.com";
+  K.manager = "se22r.managerEmail";
+  function validEmail(v) { return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(v); }
+  function managerEmail() { var v = (ls(K.manager) || "").trim(); return validEmail(v) ? v : DEFAULT_MANAGER_EMAIL; }
+  function renderManager() { $("mgr-email").value = managerEmail(); $("mgr-default").textContent = DEFAULT_MANAGER_EMAIL; }
+  $("btn-mgr").addEventListener("click", function () {
+    var v = $("mgr-email").value.trim(); var msg = $("mgr-msg"); msg.style.color = "";
+    if (v === "") { lsSet(K.manager, ""); renderManager(); msg.style.color = "#14602f"; msg.textContent = "Back to the default: " + DEFAULT_MANAGER_EMAIL; return; }
+    if (!validEmail(v)) { msg.textContent = "Enter a valid email address."; return; }
+    lsSet(K.manager, v); msg.style.color = "#14602f"; msg.textContent = "Saved. Codes will be emailed to " + v + ".";
+  });
+  renderManager();
+
+  function refreshEmailButton() {
+    var sheet = window.SE22Lock.canonSheetNo($("sheet-no").value);
+    var count = parseInt($("lock-count").value, 10);
+    var ok = window.SE22Lock.isStandardSheetNo(sheet) && count >= 0;
+    $("btn-email-code").disabled = !ok;
+    /* The button keeps Rod's label; its subtitle/title says which action the current lock count gives. */
+    $("btn-email-code").title = ok ? ("Emails the " + (window.SE22Lock.actionForCount(count) === "FINALISE" ? "Finalise" : "Re-open") + " code for lock count " + count) : "Enter an SE2A number like VHA 2026-0001";
+  }
+  ["input", "change"].forEach(function (ev) {
+    $("sheet-no").addEventListener(ev, refreshEmailButton);
+    $("lock-count").addEventListener(ev, refreshEmailButton);
+  });
+  refreshEmailButton();
+
+  function buildMailto(to, sheet, action, count, code, at) {
+    var word = action === "FINALISE" ? "finalisation" : "re-open";
+    var subject = "SE2A " + sheet + " " + word + " code";
+    var body = "SE2A number: " + sheet + "\n" +
+      "Action: " + (action === "FINALISE" ? "Finalise (accept and lock the sheet)" : "Re-open (unlock the sheet for editing)") + "\n" +
+      "Lock count: " + count + "\n" +
+      "Code: " + code + "\n" +
+      "Generated (UTC): " + at + "\n\n" +
+      "Enter this code in the SE2-2 form's \"Recipient code\" box for sheet " + sheet + " and tap Apply " + (action === "FINALISE" ? "Finalise" : "Re-open") + " code.\n" +
+      "The code only works once and only for this sheet at this lock count.";
+    return "mailto:" + encodeURIComponent(to).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+  }
+  function openMail(href) {
+    var a = document.createElement("a"); a.href = href; a.style.display = "none";
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 1000);
+  }
+  $("btn-email-code").addEventListener("click", function () {
+    var err = $("app-err"); err.textContent = ""; $("mail-status").textContent = "";
+    var sheet = window.SE22Lock.canonSheetNo($("sheet-no").value);
+    var count = parseInt($("lock-count").value, 10);
+    if (!window.SE22Lock.isStandardSheetNo(sheet)) { err.textContent = "Enter the SE2A number like VHA 2026-0001."; return; }
+    if (!(count >= 0)) { err.textContent = "Lock count must be 0 or more."; return; }
+    var action = window.SE22Lock.actionForCount(count);
+    var to = managerEmail();
+    $("sheet-no").value = sheet;
+    window.SE22Lock.lockCode(sheet, action, count).then(function (code) {
+      $("code-big").textContent = code;
+      $("code-action").textContent = action === "FINALISE" ? "FINALISE CODE" : "RE-OPEN CODE";
+      $("code-card").className = "card" + (action === "REOPEN" ? " reopen" : "");
+      $("code-meta").textContent = sheet + " · lock count " + count + " · single use";
+      $("code-card").hidden = false;
+      var at = new Date().toISOString().slice(0, 16) + "Z";
+      var log = readLog(); log.unshift({ at: at, sheet: sheet, action: action, count: count, code: code }); lsSet(K.log, JSON.stringify(log.slice(0, 50)));
+      renderLog();
+      /* No lock counter bump here: emailing the code for this count does not use it up, so a Finalise/Re-open tap
+         afterwards still gives the same code. */
+      openMail(buildMailto(to, sheet, action, count, code, at));
+      $("mail-status").textContent = "Email " + (action === "FINALISE" ? "finalisation" : "re-open") + " code opened in your mail app for " + to + ". Check and send it there.";
+    });
+  });
+
   $("btn-copy").addEventListener("click", function () {
     var t = $("code-big").textContent;
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { $("btn-copy").textContent = "Copied"; setTimeout(function () { $("btn-copy").textContent = "Copy code"; }, 1500); }).catch(function () {});

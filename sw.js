@@ -2,7 +2,7 @@
    It only ever touches caches whose names start with "se22-form-"; other apps on this origin
    (for example the live /se2a-flight-record/ form) keep their own caches untouched. */
 const PREFIX = "se22-form-";
-const CACHE = PREFIX + "v1";
+const CACHE = PREFIX + "v2";
 const ASSETS = [
   "./",
   "./index.html",
